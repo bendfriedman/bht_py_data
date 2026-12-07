@@ -48,7 +48,7 @@ Beide Dateien im Format **JSON Lines, gzip-komprimiert** (`.jsonl.gz`).
 
 ### Variante A: Download per Skript (empfohlen)
 
-Im Projektordner (`zzz_Projekt_MTG-DataAnalysis/`) mit der aktivierten `.venv` ausführen:
+Im Projektordner (`zzz_Projekt_MTG-DataAnalysis/`) mit der aktivierten `.venv` ausführen (dieser Code steht auch am Anfang von `01_data-cleaning.ipynb`). Es werden nur Dateien heruntergeladen, die in `data/raw/` noch nicht vorhanden sind:
 
 ```python
 from datetime import date
@@ -59,36 +59,44 @@ RAW_DIR = Path("data/raw")
 RAW_DIR.mkdir(parents=True, exist_ok=True)
 HEADERS = {"User-Agent": "DataPyProject/1.0", "Accept": "application/json"}
 
-bulk = requests.get("https://api.scryfall.com/bulk-data", headers=HEADERS).json()
-heute = date.today().strftime("%Y%m%d")
+TYPEN = ["oracle_cards", "default_cards"]
 
-for typ, name in [("oracle_cards", "oracle-cards"), ("default_cards", "default-cards")]:
-    url = next(b["jsonl_download_uri"] for b in bulk["data"] if b["type"] == typ)
-    ziel = RAW_DIR / f"{name}-{heute}.jsonl.gz"
-    with requests.get(url, headers=HEADERS, stream=True) as r:
-        r.raise_for_status()
-        with open(ziel, "wb") as f:
-            for chunk in r.iter_content(chunk_size=1 << 20):
-                f.write(chunk)
-    print("gespeichert:", ziel)
+# only download files that don't exist yet (regardless of date)
+missing = [typ for typ in TYPEN if not list(RAW_DIR.glob(f"{typ}-*.jsonl.gz"))]
+print(missing)
+if not missing:
+    print("Daten vorhanden, kein Download nötig")
+else:
+    bulk = requests.get("https://api.scryfall.com/bulk-data", headers=HEADERS).json()
+    heute = date.today().strftime("%Y%m%d")
+
+    for typ in missing:
+        url = next(b["jsonl_download_uri"] for b in bulk["data"] if b["type"] == typ)
+        ziel = RAW_DIR / f"{typ}-{heute}.jsonl.gz"
+        with requests.get(url, headers=HEADERS, stream=True) as r:
+            r.raise_for_status()
+            with open(ziel, "wb") as f:
+                for chunk in r.iter_content(chunk_size=1 << 20):
+                    f.write(chunk)
+        print("gespeichert:", ziel)
 ```
 
 ### Variante B: Manueller Download
 
 1. https://scryfall.com/docs/api/bulk-data öffnen.
 2. Bei **Oracle Cards** und **Default Cards** jeweils die Datei im Format *JSON Lines* herunterladen.
-3. Beide Dateien nach `data/raw/` verschieben und nach dem Schema `oracle-cards-JJJJMMTT.jsonl.gz` bzw. `default-cards-JJJJMMTT.jsonl.gz` benennen (Datum des Downloads).
+3. Beide Dateien nach `data/raw/` verschieben und nach dem Schema (Typname wie in der Scryfall-API, mit Unterstrich) `oracle_cards-JJJJMMTT.jsonl.gz` bzw. `default_cards-JJJJMMTT.jsonl.gz` benennen (Datum des Downloads).
 
 ### Dateinamen und Stichtag anpassen
 
 Die Notebooks sind auf den Datenstand **24.11.2026** eingestellt:
 
 ```
-data/raw/oracle-cards-20261124.jsonl.gz
-data/raw/default-cards-20261124.jsonl.gz
+data/raw/oracle_cards-20261124.jsonl.gz
+data/raw/default_cards-20261124.jsonl.gz
 ```
 
-Scryfall stellt immer nur den **aktuellen** Datenstand bereit; ältere Dateien können nicht heruntergeladen werden. Bei einem neuen Download daher in `01_data-cleaning.ipynb` (Abschnitt 1 und 6) die Dateinamen und `STICHTAG` auf das neue Datum ändern.
+Scryfall stellt immer nur den **aktuellen** Datenstand bereit; ältere Dateien können nicht heruntergeladen werden. Bei einem neuen Download daher die alten Dateien aus `data/raw/` entfernen und den Download erneut ausführen. Das Notebook verwendet automatisch die neueste Datei; der Stichtag wird aus dem Dateinamen gelesen.
 
 **Hinweis:** Preise ändern sich täglich. Mit einem neueren Datenstand weichen einzelne Zahlen und Ergebnisse leicht von der Dokumentation ab; die grundsätzlichen Zusammenhänge sollten erhalten bleiben.
 
