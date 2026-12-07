@@ -218,3 +218,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# MTG project: raw/processed data (download from Scryfall, see README)
+zzz_Projekt_MTG-DataAnalysis/data/
